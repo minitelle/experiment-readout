@@ -128,6 +128,18 @@ If you cannot reach these numbers, a holdout will produce noise and a worse expe
 
 To analyse a holdout, use `check_results.py` with the holdout as the control. The statistics are the same two-group comparison.
 
+## Test it on a real model
+
+Six cases in [`evals/cases`](evals/cases) each check one rule of the skill: use the computed numbers verbatim, flag a sample-ratio problem, never claim significance without a computed result, never recommend a holdout for an ordinary test, raise one when someone adds up lifts, and call a weak test inconclusive instead of "no effect".
+
+```sh
+ollama pull qwen2.5:7b
+LLM_MODEL=qwen2.5:7b python3 evals/run_evals.py          # PASS/FAIL per check
+LLM_MODEL=qwen2.5:7b python3 evals/run_evals.py --show   # also print each answer
+```
+
+The checks use simple text matching, so a FAIL means "read this answer", not "this model is bad". Run it with two or three models to compare them.
+
 ## What it does not do
 
 - It handles conversion-style metrics (users and conversions). It does not cover revenue-per-user or other continuous metrics, sequential testing, or multiple-comparison corrections. The skill flags multiple metrics and peeking as caveats, but it does not correct for them.
@@ -137,7 +149,7 @@ To analyse a holdout, use `check_results.py` with the holdout as the control. Th
 
 - `sample_size.py` is unit tested, including that the sample it computes gives the target power when fed back through the power calculation.
 - `check_results.py` is unit tested against hand-computed values and textbook critical values (`python3 -m unittest discover -s tests`). The runner is tested with a fake OpenAI-compatible server.
-- The prompt has not been benchmarked across models. Treat the readout as a draft for you to review.
+- The eval runner is tested with canned good and bad answers and end to end against a fake server. No real model has been run through it yet, so the prompt has not been benchmarked across models. Treat the readout as a draft for you to review.
 
 ## License
 
