@@ -60,6 +60,24 @@ ollama pull qwen2.5:14b
 
 Settings: `LLM_BASE_URL` (default `http://localhost:11434/v1`, which is Ollama), `LLM_MODEL` (required), `LLM_API_KEY` (not needed for local servers), `--temperature` (default 0.2).
 
+## Do you need a holdout group?
+
+Usually not. In an ordinary A/B test of one change, the control group already is the holdout for that change: users get the old or new experience for a few weeks and the difference is the effect.
+
+A holdout is a small share of users (often 1 to 5%) kept on the baseline for months, excluded from a whole programme of changes. It answers questions a single test cannot:
+
+| Situation | Why a normal test is not enough | Holdout? |
+|---|---|---|
+| One-off change (button copy, layout, price display) | The test's control group answers it | No |
+| Always-on system: recommendations, ranking, personalisation, email or push programmes | There is no "old versus new" moment, so only a group kept on the baseline shows the system's total value | Yes |
+| Reporting the total effect of many shipped tests | Lifts overlap and interact, and winners are partly luck, so the sum overstates the truth | Yes, kept out of every shipped change |
+| Marketing incrementality | Platforms claim credit for orders that would have happened anyway | Yes, user-level or region-level |
+| Effects that take months (repeat purchase, fatigue, novelty fading) | A two-week test cannot see them | Yes |
+
+The cost is real: the holdout group gets a worse experience, which means lost revenue, and it must be kept clean and large enough to measure small effects. So the skill never recommends one for an ordinary test. It raises the option only when someone claims more than a short test can show, such as adding up the lifts of several tests, and then flags it as a caveat.
+
+To analyse a holdout, use `check_results.py` with the holdout as the control. The statistics are the same two-group comparison.
+
 ## What it does not do
 
 - It handles conversion-style metrics (users and conversions). It does not cover revenue-per-user or other continuous metrics, sequential testing, or multiple-comparison corrections. The skill flags multiple metrics and peeking as caveats, but it does not correct for them.
