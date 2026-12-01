@@ -6,9 +6,9 @@ Turn A/B test results into a readout a stakeholder can act on: a clear **Ship, D
 
 It works with **any LLM**: Claude, Qwen, Mistral, Llama, GPT or anything that follows instructions. The skill is one plain-English file, [`SKILL.md`](SKILL.md).
 
-## Why a checker
+## Two helpers, so the numbers are computed
 
-Language models are unreliable at arithmetic. So the skill never asks the model to do significance maths. [`check_results.py`](check_results.py) runs a two-sided two-proportion z-test and a sample-ratio check using only the Python standard library, and the skill uses its output verbatim.
+Language models are unreliable at arithmetic. So the skill never asks the model to do statistics or sample-size maths. [`check_results.py`](check_results.py) runs a two-sided two-proportion z-test and a sample-ratio check using only the Python standard library, and the skill uses its output verbatim.
 
 ```sh
 python3 check_results.py --control-n 5200 --control-conv 520 --variant-n 4800 --variant-conv 540
@@ -25,6 +25,30 @@ Statistics summary (computed by check_results.py, two-sided two-proportion z-tes
 ```
 
 That example is the point of the tool: the lift looks significant, but the 52/48 split does not match the planned 50/50, so the result should not be trusted until the cause is found. The skill turns that into a lowered-confidence recommendation.
+
+### Planning: how much traffic is enough?
+
+[`sample_size.py`](sample_size.py) answers two questions before and after a test: how many users you need, and what a finished test could have detected. It uses the standard two-proportion formula, handles unequal groups such as a small holdout, and it was validated once by simulation (1,500 simulated tests per case gave about 80% power and 4.5 to 4.7% false positives, as designed). That simulation is not part of the test suite.
+
+```sh
+python3 sample_size.py --baseline 0.04 --lift 0.05 --holdout-share 0.05 --daily-users 100000
+```
+```
+Sample size estimate (computed by sample_size.py): baseline 4.00%, 5% holdout, alpha 0.05, power 80%
+- To detect a 5% relative lift (4.00% to 4.20%): 81,886 users in the smaller group, 1,637,702 in total.
+- At 100,000 eligible users a day, reaching 1,637,702 users takes about 17 days.
+```
+
+```sh
+python3 sample_size.py --baseline 0.04 --users-per-group 20000
+```
+```
+Sample size estimate (computed by sample_size.py): baseline 4.00%, even A/B split, alpha 0.05, power 80%
+- With 20,000 users in the smaller group, the smallest relative lift this test could reliably detect is 14.2% (4.00% to 4.57%).
+- A smaller true effect would usually go undetected, so a non-significant result means inconclusive, not no effect.
+```
+
+The second form is the one to run on an inconclusive result: it says what size of effect the test could have detected, so "not significant" is not read as "no effect".
 
 ## Use it
 
@@ -76,6 +100,32 @@ A holdout is a small share of users (often 1 to 5%) kept on the baseline for mon
 
 The cost is real: the holdout group gets a worse experience, which means lost revenue, and it must be kept clean and large enough to measure small effects. So the skill never recommends one for an ordinary test. It raises the option only when someone claims more than a short test can show, such as adding up the lifts of several tests, and then flags it as a caveat.
 
+### What a holdout assumes: a lot of traffic
+
+Holdouts are small by design and the effects they chase are small, so they need far more traffic than most teams have. For a 4% baseline conversion rate, 80% power and a 5% significance level:
+
+An even A/B split:
+
+| Relative lift to detect | Users in the smaller group | Total users needed |
+|---|---|---|
+| 1% | 3,785,510 | 7,571,020 |
+| 2% | 950,887 | 1,901,774 |
+| 5% | 154,304 | 308,608 |
+| 10% | 39,475 | 78,950 |
+
+A 5% holdout:
+
+| Relative lift to detect | Users in the smaller group | Total users needed |
+|---|---|---|
+| 1% | 1,995,777 | 39,915,532 |
+| 2% | 502,164 | 10,043,262 |
+| 5% | 81,886 | 1,637,702 |
+| 10% | 21,108 | 422,151 |
+
+(Generated with `python3 sample_size.py --baseline 0.04 --table` and `--holdout-share 0.05`.) For scale, [a Netflix-authored paper](https://arxiv.org/abs/2608.21274) describes a periodic "cumulative holdback" test with 8.5 million users over 60 days that measured a view-hours gain of 0.37%. A higher baseline helps a lot: at a 20% baseline, a 5% lift needs far fewer users than at 4%. Variance-reduction techniques that use each user's pre-experiment behaviour can cut the requirement further.
+
+If you cannot reach these numbers, a holdout will produce noise and a worse experience for the held-out users. Rely on well-run A/B tests instead, and be sceptical of any claim that adds up their lifts.
+
 To analyse a holdout, use `check_results.py` with the holdout as the control. The statistics are the same two-group comparison.
 
 ## What it does not do
@@ -85,6 +135,7 @@ To analyse a holdout, use `check_results.py` with the holdout as the control. Th
 
 ## What is and is not tested
 
+- `sample_size.py` is unit tested, including that the sample it computes gives the target power when fed back through the power calculation.
 - `check_results.py` is unit tested against hand-computed values and textbook critical values (`python3 -m unittest discover -s tests`). The runner is tested with a fake OpenAI-compatible server.
 - The prompt has not been benchmarked across models. Treat the readout as a draft for you to review.
 
